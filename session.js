@@ -8,10 +8,10 @@ let stop=false,h
 fs.mkdirSync(DIR,{recursive:true})
 let db={};try{db=JSON.parse(fs.readFileSync(DIR+'/db.json'))}catch(e){if(e.code!=='ENOENT')throw e}
 const save=()=>fs.writeFileSync(DIR+'/db.json',JSON.stringify(db))
-const conf=id=>db[id]||={on:false,welcome:false,goodbye:false,mention:true,total:true,nom:true,image:false,wtxt:'Bienvenue parmi nous 💕',btxt:'À bientôt 🌸',regles:'Aucune règle définie',antilink:false,antispam:false,antiflood:false,antiinsulte:false,mots:['idiot','connard'],max:3,warns:{},scores:{}}
+const conf=id=>db[id]||={welcome:false,goodbye:false,mention:true,total:true,nom:true,image:false,wtxt:'Bienvenue parmi nous 💕',btxt:'À bientôt 🌸',regles:'Aucune règle définie',antilink:false,antispam:false,antiflood:false,antiinsulte:false,mots:['idiot','connard'],max:3,warns:{},scores:{}}
 const tag=j=>'@'+j.split('@')[0].split(':')[0]
 const gras=s=>s.split('\n').map(l=>l.trim()?`*${l.replace(/\*/g,'').trim()}*`:l).join('\n')
-const mine=new Set(), flood={}
+const vus=new Set(), mine=new Set(), flood={}
 let sock
 const send=async(j,c)=>{const m=await sock.sendMessage(j,c);mine.add(m.key.id);if(mine.size>500)mine.delete(mine.values().next().value);return m}
 const say=(j,t,mentions=[])=>send(j,{text:gras(t),mentions})
@@ -47,11 +47,12 @@ async function onMsg(m){
  if(cmd==='deconnexion'&&m.key.fromMe){await say(j,'👋 Bot déconnecté');return sock.logout()}
  const io=chat=>({chat,user,cmd,args,text,tag,mention:ctx?.mentionedJid?.[0],say:(t,x)=>say(chat,t,x),dm:(u,t,x)=>say(u,t,x),
   point:u=>{const s=conf(chat).scores;s[u]=(s[u]||0)+1;const d=conf(chat),e=d.teams?.[u];if(e){d.teamScores||={};d.teamScores[e]=(d.teamScores[e]||0)+1}save()}})
- if(!isG){const s=cmd==='tuer'&&G.salon(user);if(s)return G.play(io(s));if(!owner||!isCmd)return;return cmd==='menu'?say(j,menu()):say(j,'Utilise les commandes dans un groupe.')}
+ if(!isG&&cmd==='tuer'){const g=G.salon(user);if(g)return G.play(io(g))}
  const c=conf(j)
- if(cmd==='bot'&&(owner||db._co?.includes(user))){c.on=args[0]==='on';save();return say(j,'Bot '+(c.on?'activé ✅':'désactivé ⛔')+' ici')}
- if(!c.on)return
- const meta=await sock.groupMetadata(j)
+ if(cmd==='bot'&&(owner||db._co?.includes(user))){c.off=args[0]!=='on';save();return say(j,'Bot '+(c.off?'désactivé ⛔':'activé ✅')+' ici')}
+ if(c.off)return
+ if(isCmd&&(menu().match(/\.[a-z_]+/g)||[]).includes(P+cmd))await send(j,{react:{text:'🎀',key:m.key}}).catch(e=>console.error(e.message))
+ const meta=isG?await sock.groupMetadata(j):{participants:[]}
  const estAdmin=u=>meta.participants.some(p=>p.admin&&[p.id,p.lid,p.jid].includes(u))
  const mod=c.mods?.includes(user)
  const admin=owner||estAdmin(user)||db._co?.includes(user)||(mod&&['warn','unwarn','warns','del','tagadmins'].includes(cmd))
@@ -75,6 +76,7 @@ async function onMsg(m){
  if(REA[cmd]){const v=ctx?.mentionedJid?.[0]||ctx?.participant;return say(j,`${REA[cmd][0]} ${tag(user)} ${REA[cmd][1]} ${v?tag(v):'tout le monde'} 🎀`,[user,v].filter(Boolean))}
  const ADMIN='add kick promote demote admins tagall tagadmins annonce lien resetlien nom desc photo ouvrir fermer lockinfo unlockinfo infos demandes accepter refuser sondage setregles del antilink antispam antiflood antiinsulte addmot delmot warn unwarn warns setmax welcome goodbye setwelcome setgoodbye setimage wmention wtotal wnom wimage config'.split(' ')
  if(ADMIN.includes(cmd)){
+  if(!isG)return s('🎀 Cette commande marche seulement dans un groupe')
   if(!admin)return s('⛔ Réservé aux admins')
   const cible=ctx?.mentionedJid?.[0]||ctx?.participant
   const acts={kick:'remove',promote:'promote',demote:'demote'}
@@ -121,7 +123,7 @@ async function onMsg(m){
 }
 
 async function onPart({id,participants,action}){
- const c=conf(id), add=action==='add';if(!c.on||!(add?c.welcome:action==='remove'&&c.goodbye))return
+ const c=conf(id), add=action==='add';if(c.off||!(add?c.welcome:action==='remove'&&c.goodbye))return
  const meta=await sock.groupMetadata(id)
  for(const p of participants){const u=p.id||p
   const t=[add?c.wtxt:c.btxt,c.mention&&tag(u),c.nom&&'🎀 '+meta.subject,c.total&&'👭 Membres : '+meta.participants.length].filter(Boolean).join('\n')
@@ -138,6 +140,8 @@ async function bienvenueBot(){
  const f=['public/connecte.jpg','menu.png'].find(x=>fs.existsSync(x))
  await send(B.jidNormalizedUser(sock.user.id),f?{image:fs.readFileSync(f),caption:t}:{text:t})
 }
+let relance
+const relancer=()=>{clearTimeout(relance);relance=setTimeout(()=>start().catch(e=>{console.error(e.message);relancer()}),5000)}
 async function start(){
  if(stop)return
  const {state,saveCreds}=await B.useMultiFileAuthState(DIR+'/auth')
@@ -150,14 +154,18 @@ async function start(){
   if(qr){etat.qr=qr;if(etat.mode==='code'&&!asked&&!state.creds.registered){asked=true;etat.code=await sock.requestPairingCode(OWNER)}}
   if(connection==='open'){if(sock.user.id.split(/[:@]/)[0]!==OWNER)return await sock.logout()
    etat.ok=true;etat.qr=etat.code=null
-   if(!fs.existsSync(DIR+'/ok')){fs.writeFileSync(DIR+'/ok','1');await bienvenueBot()}}
+   fs.writeFileSync(DIR+'/ok','1')
+   if(!fs.existsSync(DIR+'/salue'))setTimeout(()=>bienvenueBot().then(()=>fs.writeFileSync(DIR+'/salue','1')).catch(e=>console.error('accueil',e.message)),8000)}
   if(connection==='close'&&!stop){if(lastDisconnect?.error?.output?.statusCode===B.DisconnectReason.loggedOut)fini()
-   else setTimeout(()=>start().catch(console.error),5000)}
+   else{console.log(OWNER,'connexion fermée, code',lastDisconnect?.error?.output?.statusCode);relancer()}}
  }catch(e){console.error(e.message)}})
- sock.ev.on('messages.upsert',async({messages,type})=>{if(type==='notify')for(const m of messages)await onMsg(m).catch(e=>console.error(e.message))})
+ sock.ev.on('messages.upsert',async({messages,type})=>{for(const m of messages){
+  if(vus.has(m.key.id)||(type!=='notify'&&Date.now()/1000-Number(m.messageTimestamp)>60))continue
+  vus.add(m.key.id);if(vus.size>1000)vus.delete(vus.values().next().value)
+  await onMsg(m).catch(e=>console.error(e.message))}})
  sock.ev.on('group-participants.update',e=>onPart(e).catch(x=>console.error(x.message)))
 }
 h=plus.horloge(say,db,save)
-start().catch(console.error)
+start().catch(e=>{console.error(e.message);relancer()})
 return ()=>{stop=true;clearInterval(h);try{sock?.end()}catch{}}
 }

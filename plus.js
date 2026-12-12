@@ -9,7 +9,7 @@ const ENQ=[
 function horloge(say,db,save){
  return setInterval(async()=>{
   const d=new Date(), h=d.toLocaleTimeString('fr-FR',{timeZone:TZ,hour:'2-digit',minute:'2-digit'}), jour=d.toLocaleDateString('fr-FR',{timeZone:TZ})
-  for(const [j,c] of Object.entries(db))for(const p of (c.on&&c.prog)||[])if(p.h===h&&p.last!==jour){
+  for(const [j,c] of Object.entries(db))for(const p of (!c.off&&c.prog)||[])if(p.h===h&&p.last!==jour){
    p.last=jour;save();await say(j,'⏰ '+p.m).catch(e=>console.error(e.message))}
  },20000)
 }

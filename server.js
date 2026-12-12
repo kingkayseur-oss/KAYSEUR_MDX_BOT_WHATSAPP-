@@ -32,3 +32,9 @@ http.createServer(async(q,r)=>{try{
   return json(r,200,{t})}
  json(r,404,{})
 }catch(e){console.error(e.message);json(r,400,{erreur:'Requête invalide'})}}).listen(process.env.PORT||3000)
+
+process.on('uncaughtException',e=>console.error('erreur',e.message))
+process.on('unhandledRejection',e=>console.error('erreur',e?.message||e))
+// évite la mise en veille de Render
+const URL_SITE=process.env.RENDER_EXTERNAL_URL
+if(URL_SITE)setInterval(()=>fetch(URL_SITE).catch(()=>{}),600000)
