@@ -1,0 +1,36 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>MANUELLE MINI BOT 🎀</title>
+<link href="https://fonts.googleapis.com/css2?family=Pacifico&family=Quicksand:wght@600;700&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box}body{margin:0;min-height:100vh;display:flex;flex-direction:column;align-items:center;padding:18px;gap:18px;font-family:Quicksand,sans-serif;font-weight:700;color:#8a1456;background:url(/fond.jpg) center/cover fixed,linear-gradient(160deg,#ffd1e8,#ff7ebc 55%,#b47cff)}
+nav{background:#fff9;border-radius:99px;padding:10px 20px;backdrop-filter:blur(10px)}
+h1{font:44px Pacifico,cursive;color:#fff;text-shadow:0 3px 12px #c2187b;text-align:center;margin:8px}
+main{width:100%;max-width:400px;background:#ffffffd9;border:3px solid #fff;border-radius:34px;padding:24px;text-align:center;box-shadow:0 12px 40px #a0136055}
+input,button{width:100%;font:inherit;border-radius:99px;padding:14px 18px;margin:6px 0;border:2px solid #ff8cc6;outline-color:#d6247f}
+button{background:linear-gradient(90deg,#ff4fa3,#c05cff);color:#fff;border:0;cursor:pointer}
+#code{font-size:34px;letter-spacing:5px;margin:12px}img{max-width:100%;border-radius:20px}small{display:block;margin-top:10px}
+footer{margin-top:auto;font-family:Pacifico,cursive;color:#fff;font-size:20px;text-shadow:0 2px 8px #800a4d}
+i{position:fixed;font-style:normal;font-size:28px;animation:f 5s ease-in-out infinite alternate;pointer-events:none}@keyframes f{to{transform:translateY(-30px) rotate(15deg)}}
+</style></head><body>
+<i style="left:6%;top:16%">🎀</i><i style="right:7%;top:26%">💖</i><i style="left:9%;bottom:14%">🌸</i><i style="right:10%;bottom:20%">✨</i>
+<nav>🎀 Connexion sécurisée 🎀</nav><h1>Manuelle Mini Bot</h1>
+<main>
+<input id="num" inputmode="tel" placeholder="📱 Ton numéro : 2250700000000">
+<button onclick="go('code')">💌 Recevoir mon code</button><button onclick="go('qr')">📷 Scanner un QR code</button>
+<div id="msg"></div><div id="code"></div><img id="qr" hidden alt="QR code">
+<small>En connectant ton compte, tu confies au serveur de ce bot l’accès à ton WhatsApp (messages compris). Fais-le uniquement avec ton propre numéro et si tu fais confiance à son gérant. Pour arrêter : .deconnexion ou WhatsApp › Appareils connectés. Ne saisis jamais un code demandé par quelqu’un d’autre.</small>
+</main>
+<footer>Powered by MR King Kaiser</footer>
+<script>
+let timer
+const $=i=>document.getElementById(i)
+async function go(mode){clearTimeout(timer);$('code').textContent='';$('qr').hidden=true;$('msg').textContent='⏳ Un instant…'
+ try{const r=await fetch('/api/connecter',{method:'POST',body:JSON.stringify({mode,numero:$('num').value})}),d=await r.json()
+ if(!r.ok)return $('msg').textContent=d.erreur
+ suivre(d.t)}catch{$('msg').textContent='Erreur de connexion'}}
+async function suivre(t){try{const r=await fetch('/api/etat?t='+t),d=await r.json()
+ if(!r.ok)return $('msg').textContent=d.erreur
+ if(d.ok){$('code').textContent='';$('qr').hidden=true;return $('msg').textContent='💖 Connectée ! Écris .menu'}
+ if(d.code){$('code').textContent=d.code;$('msg').textContent='WhatsApp › Appareils connectés › Connecter avec un numéro'}
+ if(d.qr){$('qr').src=d.qr;$('qr').hidden=false;$('msg').textContent='Scanne avec WhatsApp'}}catch{}
+ timer=setTimeout(()=>suivre(t),3000)}
+</script></body></html>
