@@ -1,4 +1,4 @@
-const G=require('./games'), ia=require('./ia')
+const G=require('./games'), R=require('./roles'), ia=require('./ia')
 const genere=async(theme,n)=>{try{const t=await ia(`Crée ${n} questions de quiz en français sur le thème « ${theme} », variées et vérifiables. Réponds UNIQUEMENT avec ${n} lignes, sans numérotation, au format exact : question=bonne réponse#fausse1#fausse2#fausse3 . Réponses courtes (1 à 4 mots). Aucun point-virgule ni signe = dans les textes.`,{max:3000})
  return t.split('\n').map(x=>x.replace(/^\s*(\d+[.)]|[-*])\s*/,'').trim()).filter(x=>/^[^=#]{8,}=[^=#]{1,40}(#[^=#]{1,40}){3}$/.test(x))}catch(e){console.error('ia',e.message);return[]}}
 const SOCP={verite:'une question « vérité » amusante et pas gênante',defi:'un défi rigolo faisable sur WhatsApp',prefere:'une question « tu préfères… ? » drôle',jamais:'une phrase « Je n’ai jamais… » drôle',probable:'une question « qui est le plus susceptible de… ? » drôle'}
@@ -43,7 +43,7 @@ const F=async c=>{
  const maj=async()=>{try{await edit(lobby(),s.key,s.players)}catch{s.key=(await say(lobby(),s.players)).key}}
  const pt=u=>{if(s?.players.includes(u))s.scores[u]=(s.scores[u]||0)+1;c.point(u)}
  const classement=async titre=>{if(SS[chat]!==s)return true
-  clearInterval(s.t);clearTimeout(s.t);G.reset(chat);delete SS[chat]
+  clearInterval(s.t);clearTimeout(s.t);s.R?.stop();G.reset(chat);delete SS[chat]
   const l=s.players.map(u=>[u,s.scores[u]||0]).sort((a,b)=>b[1]-a[1]), m=['🥇','🥈','🥉']
   if(!l.length)return dire('🏁 Partie terminée, aucun participant')
   return dire(`🏁 ${titre}\n\n`+l.map(([u,p],i)=>`${m[i]||'🎀'} ${tag(u)} : ${p} pt${p>1?'s':''}`).join('\n')+(l[0][1]?`\n\n👑 Gagnant : ${tag(l[0][0])} 🎉`:'\n\nAucun point marqué')+(s.exclus.length?`\n🚫 Exclus : ${liste(s.exclus)}`:''),[...l.map(x=>x[0]),...s.exclus])}
@@ -80,14 +80,15 @@ const F=async c=>{
   if(oui||non){s.players=s.players.filter(u=>u!==user);s.refus=s.refus.filter(u=>u!==user);(oui?s.players:s.refus).push(user);await maj();return true}
   if(cmd!=='demarrer')return false
   if(!admin)return dire('⛔ Admins uniquement')
-  const mini=s.kind==='roles'?4:1;if(s.players.length<mini)return dire(`Il faut au moins ${mini} inscrit(s)`)
+  const mini=s.kind==='roles'?R.MIN[s.game]:1;if(s.players.length<mini)return dire(`Il faut au moins ${mini} inscrit(s)`)
   if(s.kind==='quiz'){const n=Math.min(+s.args.find(a=>/^\d+$/.test(a))||10,30), mots=s.args.filter(a=>!/^\d+$/.test(a)).join(' ').slice(0,60)
    const theme=s.game==='quizia'?(mots||'culture générale'):s.game==='quiz'?'culture générale variée':s.game
    await say('🧠 Je prépare les questions…');const gen=s.game==='vraifaux'?[]:await genere(theme,n)
    s.liste=[...gen,...mix(P[s.game]||P.quiz)].slice(0,n);s.i=0
    await say(`🚀 C’est parti ! ${s.liste.length} questions (${Math.min(gen.length,n)} créées par l’IA) · 30 s chacune`,s.players);return ronde()}
   if(s.kind==='roles'){try{await say('🎬 '+(await ia(`Écris une intro dramatique de 3 phrases en français pour une partie de ${s.game} entre amis. Ne révèle aucun rôle ni indice.`,{max:300})).trim().slice(0,600),s.players)}catch{}}
-  s.phase='jeu';if(s.kind==='roles')G.seed(chat,{type:'roles',jeu:s.game,p:[...s.players],host:user,phase:'lobby'})
+  s.phase='jeu'
+  if(s.kind==='roles'){s.end=()=>classement('FIN DE LA PARTIE');s.R=R(c,s,pt);await s.R.start();return true}
   await G.play({...c,point:pt,fin:()=>setTimeout(()=>classement('FIN DE LA PARTIE'),500),cmd:s.kind==='roles'?'demarrer':s.game,args:s.args})
   return G.actif(chat)?true:classement('FIN DE LA PARTIE')}
  if(s.kind==='quiz'){
@@ -96,6 +97,9 @@ const F=async c=>{
    if(s.cur.rep[user]!==undefined){s.players=s.players.filter(x=>x!==user);s.exclus.push(user);return dire(`🚫 ${tag(user)} exclu : double réponse`,[user])}
    s.cur.rep[user]=+t;return s.players.every(u=>s.cur.rep[u]!==undefined)?fini():true}
   return false}
+ if(s.R){if(cmd==='next'){if(!admin)return dire('⛔ Admins uniquement');await s.R.skip();return true}
+  if(!s.players.includes(user))return false
+  return s.R.msg(user,text,cmd,args,!!c.prive)}
  if(cmd==='next')return dire('Pas de question suivante dans ce jeu')
  if(cmd?!GC.includes(cmd):!s.players.includes(user))return !cmd
  await G.play({...c,point:pt,fin:()=>setTimeout(()=>classement('FIN DE LA PARTIE'),500)})
@@ -103,4 +107,5 @@ const F=async c=>{
 }
 F.OUI='✅ Rejoindre la partie';F.NON='❌ Ne pas rejoindre'
 F.vote=(chat,oui,non)=>SS[chat]?.vote?.(oui,non)
+F.cherche=(ids,known)=>{const k=x=>known?.[x]||x;for(const [chat,s] of Object.entries(SS))if(s.R&&s.phase==='jeu'){const me=s.players.find(p=>ids.some(i=>k(i)===k(p)));if(me)return{chat,me}}}
 module.exports=F
